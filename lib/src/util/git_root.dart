@@ -27,16 +27,29 @@ String? findGitRoot(DnaHost host, String dir) {
 }
 
 // .............................................................................
-/// The folder `build` and `add` work on when `--target` is left at its
-/// default: the root of the repository [workingDir] lies in, so running
-/// them from `lib/src` treats the whole project. [workingDir] itself when
-/// it is the repository root already or lies in no repository at all.
+/// Whether [dir] holds a `pubspec.yaml` or a `package.json` — the file a
+/// project declares its DNA layers in.
+bool hasManifest(DnaHost host, String dir) =>
+    host.existsFile('$dir/pubspec.yaml') ||
+    host.existsFile('$dir/package.json');
+
+// .............................................................................
+/// The folder `build`, `upgrade` and `add` work on when `--target` is
+/// left at its default: the nearest folder from [workingDir] up to the
+/// root of the repository it lies in that holds a manifest — the project
+/// itself when run from its `lib/src`, a package of a monorepo from
+/// inside that package. The repository root when no folder in between
+/// has one, [workingDir] itself when it is that folder already or lies in
+/// no repository at all.
 String projectRoot(DnaHost host, String workingDir) {
   final gitRoot = findGitRoot(host, workingDir);
-  if (gitRoot == null || gitRoot == host.realPath(workingDir)) {
-    return workingDir;
+  if (gitRoot == null) return workingDir;
+  final start = host.realPath(workingDir);
+  var current = start;
+  while (current != gitRoot && !hasManifest(host, current)) {
+    current = p.dirname(current);
   }
-  return gitRoot;
+  return current == start ? workingDir : current;
 }
 
 // .............................................................................

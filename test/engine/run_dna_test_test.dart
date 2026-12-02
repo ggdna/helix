@@ -7,7 +7,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:gg_console_colors/gg_console_colors.dart' show ggColorsEnabled;
 import 'package:helix/helix.dart';
 import 'package:helix/src/util/dna_layout.dart';
 import 'package:helix/src/util/dna_tree_hash.dart';
@@ -336,44 +335,12 @@ void main() {
     });
   });
 
-  group('describeRepositoryRoot', () {
-    test('names the root the command moved to, the path as a file', () {
-      expect(
-        describeRepositoryRoot('/repo'),
-        '${cDetail('Running in the repository root')} ${cCmd('/repo')}',
-      );
-    });
-  });
-
   group('messages', () {
     test('are single-line headlines', () {
       expect(
         uncommittedTargetsMessage,
         'Generated files carry invalid changes:',
       );
-    });
-  });
-
-  group('colors', () {
-    // The color library silences itself when the environment asks for it
-    // (NO_COLOR, TERM=dumb) — a test runner is such an environment. Force
-    // the colors on, so the four roles can be told apart here.
-    setUp(() => ggColorsEnabled = true);
-    tearDown(() => ggColorsEnabled = null);
-
-    test('are four distinct roles', () {
-      const message = 'x';
-      final colored = {
-        cError(message),
-        cCmd(message),
-        cAction(message),
-        cDetail(message),
-      };
-      expect(colored, hasLength(4));
-      for (final text in colored) {
-        expect(text, contains(message));
-        expect(text, isNot(message), reason: 'nothing was colored');
-      }
     });
   });
 

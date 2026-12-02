@@ -6,9 +6,12 @@
 
 import 'package:args/command_runner.dart';
 import 'package:helix/src/commands/build.dart';
+import 'package:helix/src/util/project_target.dart';
 import 'package:helix/src/engine/run_dna_test.dart';
 import 'package:helix/src/util/dna_fs.dart';
 import 'package:test/test.dart';
+
+import '../helpers/matchers.dart';
 
 void main() {
   final messages = <String>[];
@@ -39,10 +42,15 @@ void main() {
         if (thrown != null) throw thrown!;
       };
 
-  /// A project in `/repo` with its repository and a `lib/src` folder.
-  MemoryDnaHost repository() => MemoryDnaHost(
+  /// Projects at every folder the tests build — the current one, `/p`,
+  /// `C:/proj/a` and `/repo` with a `lib/src` folder — each with a
+  /// manifest and a repository.
+  MemoryDnaHost projects() => MemoryDnaHost(
     files: {
-      '/repo/.git/HEAD': 'ref: refs/heads/main',
+      for (final root in ['.', '/p', 'C:/proj/a', '/repo']) ...{
+        '$root/.git/HEAD': 'ref: refs/heads/main',
+        '$root/pubspec.yaml': 'name: p\n',
+      },
       '/repo/lib/src/a.dart': '',
     },
   );
@@ -57,7 +65,7 @@ void main() {
         Build(
           ggLog: messages.add,
           runner: recordingRunner(),
-          host: host ?? MemoryDnaHost(),
+          host: host ?? projects(),
           workingDir: workingDir,
         ),
       );
@@ -85,46 +93,65 @@ void main() {
       expect(calls.single.targetRoot, isNull);
     });
 
-    test('builds the repository root when started below it', () async {
-      await runBuild([], host: repository(), workingDir: '/repo/lib/src');
+    test('builds the project root when started below it', () async {
+      await runBuild([], workingDir: '/repo/lib/src');
       expect(calls.single.targetRoot, '/repo');
-      expect(messages.first, describeRepositoryRoot('/repo'));
+      expect(messages.first, describeProjectRoot('/repo'));
     });
 
-    test('stays in the repository root when started there', () async {
-      await runBuild([], host: repository(), workingDir: '/repo');
+    test('stays in the project root when started there', () async {
+      await runBuild([], workingDir: '/repo');
       expect(calls.single.targetRoot, '/repo');
       expect(messages, ['dna is up to date']);
     });
 
-    test('stays in the current folder outside a repository', () async {
-      await runBuild([], host: repository(), workingDir: '/other/lib');
-      expect(calls.single.targetRoot, '/other/lib');
-      expect(messages, ['dna is up to date']);
-    });
-
-    test('does not report the repository root with --quiet', () async {
-      await runBuild(
-        ['--quiet'],
-        host: repository(),
-        workingDir: '/repo/lib/src',
+    test('refuses a folder that is no project, e.g. a workspace', () async {
+      await expectLater(
+        () => runBuild([], workingDir: '/ws'),
+        throwsExceptionContaining(
+          'No pubspec.yaml and no package.json in /ws.',
+        ),
       );
+      expect(calls, isEmpty);
+      expect(messages, isEmpty);
+    });
+
+    test('refuses an explicit target that is no project', () async {
+      await expectLater(
+        () => runBuild(['--target', '/ws']),
+        throwsExceptionContaining(
+          'No pubspec.yaml and no package.json in /ws.',
+        ),
+      );
+      expect(calls, isEmpty);
+    });
+
+    test('builds a bare workspace with --workspace', () async {
+      await runBuild(['--workspace', '--target', '/ws'], host: MemoryDnaHost());
+      expect(calls.single.targetRoot, '/ws');
+      expect(calls.single.workspace, isTrue);
+    });
+
+    test('does not report the project root with --quiet', () async {
+      await runBuild(['--quiet'], workingDir: '/repo/lib/src');
       expect(calls.single.targetRoot, '/repo');
       expect(messages, ['dna is up to date']);
     });
 
     test('keeps an explicit target inside a repository', () async {
+      // A package of its own below the repository root — a monorepo.
+      final host = projects()..writeString('/repo/pkg/pubspec.yaml', '');
       await runBuild(
-        ['--target', '/repo/lib'],
-        host: repository(),
+        ['--target', '/repo/pkg'],
+        host: host,
         workingDir: '/repo/lib/src',
       );
-      expect(calls.single.targetRoot, '/repo/lib');
+      expect(calls.single.targetRoot, '/repo/pkg');
       expect(messages, ['dna is up to date']);
     });
 
     test('keeps an explicit target of the current folder', () async {
-      await runBuild(['--target', '.'], host: repository());
+      await runBuild(['--target', '.']);
       expect(calls.single.targetRoot, isNull);
     });
 
@@ -168,13 +195,7 @@ void main() {
       thrown = Exception('LICENSE is missing');
       await expectLater(
         () => runBuild([]),
-        throwsA(
-          isA<Exception>().having(
-            (e) => e.toString(),
-            'message',
-            contains('LICENSE is missing'),
-          ),
-        ),
+        throwsExceptionContaining('LICENSE is missing'),
       );
     });
 

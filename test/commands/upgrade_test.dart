@@ -9,6 +9,8 @@ import 'package:helix/helix.dart';
 import 'package:helix/src/commands/upgrade.dart';
 import 'package:test/test.dart';
 
+import '../helpers/matchers.dart';
+
 void main() {
   final messages = <String>[];
   late List<({String? targetRoot, bool quiet})> calls;
@@ -92,6 +94,18 @@ void main() {
       await runUpgrade([], dartRepo(), workingDir: '/repo/lib/src');
       expect(messages.first, contains('/repo'));
       expect(calls.single.targetRoot, '/repo');
+    });
+
+    test('refuses a folder that is no project, placing nothing', () async {
+      final host = dartRepo();
+      await expectLater(
+        () => runUpgrade([], host, workingDir: '/ws'),
+        throwsExceptionContaining(
+          'No pubspec.yaml and no package.json in /ws.',
+        ),
+      );
+      expect(host.existsFile('/ws/$dartDnaCheckPath'), isFalse);
+      expect(calls, isEmpty);
     });
   });
 }

@@ -23,6 +23,7 @@ import '../util/process_run.dart';
 import '../util/process_run_io.dart';
 import '../util/select_prompt_io.dart';
 import '../util/text_prompt.dart';
+import '../util/project_target.dart';
 
 /// Adds a DNA layer to a project: the package or git reference becomes a
 /// dev dependency, and its name becomes the last entry of `layers` in
@@ -46,9 +47,7 @@ class Add extends Command<dynamic> {
     argParser.addOption(
       'target',
       abbr: 't',
-      help:
-          'The project folder to add the DNA to. Defaults to the root of '
-          'the repository the current folder lies in.',
+      help: 'The project folder to add the DNA to. $targetDefaultHelp',
     );
     argParser.addFlag(
       'workspace',
@@ -110,11 +109,16 @@ class Add extends Command<dynamic> {
     }
     final layers = readDnaConfig(_host, root).config.layers;
 
+    // Checked after the config, so a fresh folder hears »Not initialized«
+    // rather than what it lacks; and before the install, so nothing is
+    // half done when the folder is refused. A workspace is exempt.
+    final workspace = argResults!['workspace'] as bool;
+    if (!workspace) requireProject(_host, root);
+
     final layer = await _addDependency(root, target);
     _requireDnaPackage(root, target, layer);
     _addLayer(root, layer, layers);
 
-    final workspace = argResults!['workspace'] as bool;
     // The new layer may ask for values only the project can give. A
     // workspace is exempt: its dna/ scaffold is gone after the build.
     if (!workspace) {
@@ -144,7 +148,7 @@ class Add extends Command<dynamic> {
     _workingDir,
     onMoved: argResults!['quiet'] as bool
         ? null
-        : (root) => ggLog(describeRepositoryRoot(root)),
+        : (root) => ggLog(describeProjectRoot(root)),
   );
 
   // ...........................................................................
@@ -178,7 +182,8 @@ class Add extends Command<dynamic> {
         'package.json in "$root".',
       );
     }
-    if (!hasPubspec && !hasPackageJson) {
+    // Only a --workspace run gets here without a manifest.
+    if (!hasManifest(_host, root)) {
       throw Exception(
         '${cError('No pubspec.yaml and no package.json.')} '
         '${cAction('Run')} ${cCmd('gg dna init')} ${cAction('first.')}',

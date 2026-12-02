@@ -72,10 +72,15 @@ every test run that they always match the generated originals.
    vitest check in a TypeScript project, removing a check of the other
    language that helix placed — and then runs `helix build`.
 
-   `helix build` and `helix add` work on the root of the repository the
-   current folder lies in, so they can be run from any subfolder. Outside
-   a repository they use the current folder; `--target` names another
-   folder explicitly.
+   `helix build`, `helix upgrade` and `helix add` work on the nearest
+   folder with a `pubspec.yaml` or `package.json` up to the root of the
+   repository the current folder lies in — the project itself, or a
+   package of a monorepo — so they can be run from any subfolder;
+   `--target` names a folder explicitly. All three refuse a folder that
+   lies in no repository, `build` and `upgrade` also one without a
+   manifest (`add` reports it as _Not initialized_): run from a workspace
+   folder they would only leave a `dna/_generated.json` behind. A bare
+   `.ocean` workspace is built with `--workspace`.
 
 ## Distribution: dev-dependencies + inheritance tree
 
@@ -234,9 +239,9 @@ placed is removed again.
 - **DNA updated** (new dependency versions, changed local DNA) → Helix
   rewrites `dna/`, the instances and its bookkeeping and commits
   exactly those files as **`#gg: generated DNA`** — generated content is
-  machine-owned and never clutters your working tree. Without a
-  repository or a git identity the files stay for a manual commit — the
-  run reports them and passes.
+  machine-owned and never clutters your working tree. Without a git
+  identity the files stay for a manual commit — the run reports them
+  and passes.
 - **Everything up to date** → green, no writes.
 - **Per-file guard**: every existing file a run would overwrite or
   delete must be committed — except instances the DNA owns, whose local

@@ -10,13 +10,15 @@ import 'package:args/command_runner.dart';
 import 'package:helix/helix.dart' show cAction, cCmd, cDetail, cError;
 import 'package:helix/src/commands/add.dart';
 import 'package:helix/src/commands/init.dart';
-import 'package:helix/src/engine/run_dna_test.dart' show describeRepositoryRoot;
+import 'package:helix/src/util/project_target.dart' show describeProjectRoot;
 import 'package:helix/src/util/dna_config.dart';
 import 'package:helix/src/util/dna_fs.dart';
 import 'package:helix/src/util/dna_layout.dart';
 import 'package:helix/src/util/process_run.dart';
 import 'package:helix/src/util/text_prompt.dart';
 import 'package:test/test.dart';
+
+import '../helpers/matchers.dart';
 
 void main() {
   const root = '/p';
@@ -94,7 +96,8 @@ void main() {
     ]);
   }
 
-  /// A project with a DNA config, as `helix init` leaves it.
+  /// A project with a DNA config, as `helix init` leaves it, in a
+  /// [repository] unless said otherwise.
   ///
   /// [installed] fakes what the package manager would have left behind: the
   /// packages are locatable in both ecosystems and carry a `dna/_dna.json`
@@ -107,6 +110,7 @@ void main() {
     List<String> installed = const [],
     String role = 'dna',
     bool shipsDnaConfig = true,
+    bool repository = true,
   }) {
     final packageConfig = jsonEncode({
       'packages': [
@@ -116,6 +120,7 @@ void main() {
     });
     return MemoryDnaHost(
       files: {
+        if (repository) '$root/.git/HEAD': 'ref: refs/heads/main',
         '$root/pubspec.yaml': ?pubspec,
         '$root/package.json': ?packageJson,
         '$root/pnpm-lock.yaml': ?pnpmLock,
@@ -233,6 +238,7 @@ void main() {
         // what `--target` defaults to.
         final host = MemoryDnaHost(
           files: {
+            '.git/HEAD': 'ref: refs/heads/main',
             'pubspec.yaml': dartProject,
             dnaConfigPath: dnaConfigSkeleton([]),
             '.dart_tool/package_config.json':
@@ -264,25 +270,45 @@ void main() {
       });
 
       test('works in the repository root when started below it', () async {
-        final host = project(installed: ['dna_dart'])
-          ..writeString('$root/.git/HEAD', 'ref: refs/heads/main');
+        final host = project(installed: ['dna_dart']);
         await runAdd(host, ['dna_dart'], workingDir: '$root/lib/src');
         expect(commands, ['dart pub add dev:dna_dart']);
         expect(layersOf(host), ['dna_dart']);
         expect(builds, [root]);
-        expect(messages.first, describeRepositoryRoot(root));
+        expect(messages.first, describeProjectRoot(root));
       });
 
       test('does not report the repository root with --quiet', () async {
-        final host = project(installed: ['dna_dart'])
-          ..writeString('$root/.git/HEAD', 'ref: refs/heads/main');
+        final host = project(installed: ['dna_dart']);
         await runAdd(host, [
           'dna_dart',
           '--quiet',
         ], workingDir: '$root/lib/src');
         expect(builds, [root]);
-        expect(messages, isNot(contains(describeRepositoryRoot(root))));
+        expect(messages, isNot(contains(describeProjectRoot(root))));
       });
+
+      test(
+        'refuses a project outside a repository before installing',
+        () async {
+          final host = project(installed: ['dna_dart'], repository: false);
+          await expectLater(
+            () => runAdd(host, ['dna_dart']),
+            throwsExceptionContaining('$root lies in no git repository.'),
+          );
+          expect(commands, isEmpty);
+          expect(builds, isEmpty);
+        },
+      );
+
+      test(
+        'adds to a workspace without a repository with --workspace',
+        () async {
+          final host = project(installed: ['dna_dart'], repository: false);
+          await runAdd(host, ['dna_dart', '--workspace']);
+          expect(builds, [root]);
+        },
+      );
 
       test('builds even when nothing changed', () async {
         final host = project(
@@ -523,20 +549,29 @@ void main() {
       });
 
       test('requires a manifest', () async {
-        final host = MemoryDnaHost(
-          files: {'$root/$dnaConfigPath': dnaConfigSkeleton([])},
-        );
+        final host = project(pubspec: null);
         await expectLater(
           () => runAdd(host, ['dna_dart']),
-          throwsA(
-            isA<Exception>().having(
-              (e) => e.toString(),
-              'toString',
-              allOf(
-                contains(cError('No pubspec.yaml and no package.json.')),
-                contains(cCmd('gg dna init')),
-                isNot(contains('Usage:')),
-              ),
+          throwsExceptionContaining(
+            allOf(
+              contains('No pubspec.yaml and no package.json in $root.'),
+              contains(cCmd('--target <project>')),
+              isNot(contains('Usage:')),
+            ),
+          ),
+        );
+        expect(commands, isEmpty);
+      });
+
+      test('requires a manifest of a workspace too', () async {
+        final host = project(pubspec: null, repository: false);
+        await expectLater(
+          () => runAdd(host, ['dna_dart', '--workspace']),
+          throwsExceptionContaining(
+            allOf(
+              contains(cError('No pubspec.yaml and no package.json.')),
+              contains(cCmd('gg dna init')),
+              isNot(contains('Usage:')),
             ),
           ),
         );

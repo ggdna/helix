@@ -9,4 +9,4 @@
 // coverage:ignore-file
 
 /// The version of the `helix` package.
-const String helixVersion = '1.18.0';
+const String helixVersion = '1.19.0';
