@@ -10,8 +10,8 @@ import 'package:gg_log/gg_log.dart';
 import '../engine/run_dna_test.dart';
 import '../util/dna_fs.dart';
 import '../util/dna_fs_io.dart';
-import '../util/git_root.dart';
 import '../util/plain_errors.dart';
+import '../util/project_target.dart';
 
 /// Builds the DNA of a project: one instantiation plus the verification of
 /// the instances — exactly what the placed test does in a project that has
@@ -30,9 +30,7 @@ class Build extends Command<dynamic> {
     argParser.addOption(
       'target',
       abbr: 't',
-      help:
-          'The project folder to build. Defaults to the root of the '
-          'repository the current folder lies in.',
+      help: 'The project folder to build. $targetDefaultHelp',
     );
     argParser.addFlag(
       'workspace',
@@ -71,18 +69,20 @@ class Build extends Command<dynamic> {
   @override
   Future<void> run() async {
     final quiet = argResults!['quiet'] as bool;
-    final root = resolveTarget(
+    final workspace = argResults!['workspace'] as bool;
+    final root = resolveProject(
       _host,
       argResults!['target'] as String?,
       _workingDir,
-      onMoved: quiet ? null : (root) => ggLog(describeRepositoryRoot(root)),
+      workspace: workspace,
+      onMoved: quiet ? null : (root) => ggLog(describeProjectRoot(root)),
     );
     // `null` is what the placed test passes: the current folder, absolute.
     await withPlainFormatErrors(
       () => _runner(
         targetRoot: root == '.' ? null : root,
         log: ggLog,
-        workspace: argResults!['workspace'] as bool,
+        workspace: workspace,
         quiet: quiet,
       ),
     );

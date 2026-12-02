@@ -5,6 +5,7 @@
 ### Changed
 
 - Upgrade the SDK and the DNA and run migrate_doc_structure.dart
+- Refuse build, upgrade and add outside a project or git repository
 
 ## 1.18.0 - 2026-11-26
 

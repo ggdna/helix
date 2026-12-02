@@ -11,8 +11,8 @@ import '../engine/dna_check_wrapper.dart';
 import '../engine/run_dna_test.dart';
 import '../util/dna_fs.dart';
 import '../util/dna_fs_io.dart';
-import '../util/git_root.dart';
 import '../util/plain_errors.dart';
+import '../util/project_target.dart';
 
 /// Brings a project to the current DNA: places the newest DNA check —
 /// the Dart check in a Dart project, the vitest check in a TypeScript
@@ -32,9 +32,7 @@ class Upgrade extends Command<dynamic> {
     argParser.addOption(
       'target',
       abbr: 't',
-      help:
-          'The project folder to upgrade. Defaults to the root of the '
-          'repository the current folder lies in.',
+      help: 'The project folder to upgrade. $targetDefaultHelp',
     );
     argParser.addFlag(
       'quiet',
@@ -68,11 +66,12 @@ class Upgrade extends Command<dynamic> {
   @override
   Future<void> run() async {
     final quiet = argResults!['quiet'] as bool;
-    final root = resolveTarget(
+    final root = resolveProject(
       _host,
       argResults!['target'] as String?,
       _workingDir,
-      onMoved: quiet ? null : (root) => ggLog(describeRepositoryRoot(root)),
+      workspace: false,
+      onMoved: quiet ? null : (root) => ggLog(describeProjectRoot(root)),
     );
     final check = placeDnaCheck(_host, root);
     if (!quiet) {

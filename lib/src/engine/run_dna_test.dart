@@ -6,14 +6,15 @@
 
 import 'dart:io';
 
-import 'package:gg_console_colors/gg_console_colors.dart';
-
 import '../helix_version.dart';
 import '../util/dna_fs.dart';
 import '../util/dna_fs_io.dart';
 import '../util/dna_layout.dart';
+import '../util/report_colors.dart';
 import 'base_dna.dart';
 import 'instantiate.dart';
+
+export '../util/report_colors.dart';
 
 /// Entry point for the placed DNA test (`test/dna/dna_test.dart` imports
 /// helix as dev-dependency and calls this). Runs one instantiation over
@@ -26,7 +27,8 @@ import 'instantiate.dart';
 ///   system-temp folder and the DNA content is written
 /// - DNA updates → writes them and commits them; without a repository or
 ///   a git identity they stay for a manual commit (a warning, not a
-///   failure)
+///   failure — the commands refuse a folder outside a repository before
+///   they get here, see `requireProject`)
 /// - a file to be overwritten carries uncommitted work → fails without
 ///   writing (unrelated dirty files do not block)
 ///
@@ -221,27 +223,6 @@ typedef DnaTestRunner = Future<void> Function({
   bool workspace,
   bool quiet,
 });
-
-// .............................................................................
-/// Colors of the DNA report — the problem in [cError], files in [cCmd],
-/// what to do in [cAction], what happened in [cDetail].
-String cError(Object message) => red(message);
-
-/// Color of a file path or command in the DNA report.
-String cCmd(Object message) => blue(message);
-
-/// Color of an instruction in the DNA report.
-String cAction(Object message) => yellow(message);
-
-/// Color of a step that was carried out — the details a reader skims past
-/// on the way to the instruction.
-String cDetail(Object message) => darkGray(message);
-
-// .............................................................................
-/// Tells the user that a command left the current folder for the root of
-/// its repository — `gg dna build` from `lib/src` builds the project.
-String describeRepositoryRoot(String root) =>
-    '${cDetail('Running in the repository root')} ${cCmd(root)}';
 
 // .............................................................................
 /// The paths below `<root>/dna/` that escape a leading dot with `dot_`

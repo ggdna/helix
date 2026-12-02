@@ -92,6 +92,39 @@ void main() {
     test('keeps the working folder outside any repository', () {
       expect(projectRoot(repository(), '/other/lib'), '/other/lib');
     });
+
+    test('stops at a package of a monorepo below the repository root', () {
+      final host = repository()
+        ..writeString('/repo/packages/a/pubspec.yaml', 'name: a\n')
+        ..writeString('/repo/packages/a/lib/a.dart', '');
+      expect(projectRoot(host, '/repo/packages/a/lib'), '/repo/packages/a');
+      expect(projectRoot(host, '/repo/packages/a'), '/repo/packages/a');
+    });
+
+    test('passes a folder without a manifest up to the root', () {
+      final host = repository()
+        ..writeString('/repo/package.json', '{}')
+        ..writeString('/repo/packages/a/lib/a.dart', '');
+      expect(projectRoot(host, '/repo/packages/a/lib'), '/repo');
+    });
+
+    test('follows a symlink into a package of a monorepo', () {
+      final host = repository()
+        ..writeString('/repo/packages/a/pubspec.yaml', 'name: a\n')
+        ..links['/link'] = '/repo/packages/a/lib';
+      expect(projectRoot(host, '/link'), '/repo/packages/a');
+    });
+  });
+
+  group('hasManifest', () {
+    test('is true for a pubspec.yaml or a package.json', () {
+      final host = MemoryDnaHost(
+        files: {'/d/pubspec.yaml': '', '/t/package.json': '{}', '/n/a.txt': ''},
+      );
+      expect(hasManifest(host, '/d'), isTrue);
+      expect(hasManifest(host, '/t'), isTrue);
+      expect(hasManifest(host, '/n'), isFalse);
+    });
   });
 
   group('resolveTarget', () {
